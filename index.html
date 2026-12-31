@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matchups NHL</title>
+<style>
+:root{--fond:#eef4f8;--carte:#fff;--texte:#10243a;--ligne:#c9d9e6;--bleu:#1257a8;--rouge:#c8102e}
+@media(prefers-color-scheme:dark){:root{--fond:#0c1b2a;--carte:#132638;--texte:#e8f1f8;--ligne:#2a4259;--bleu:#6db3ff;--rouge:#ff6b7d}}
+body{margin:0;background:var(--fond);color:var(--texte);font:15px system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}
+h1{margin:0;border-bottom:4px solid var(--rouge);padding-bottom:8px}
+select{width:100%;padding:10px;font:inherit;background:var(--carte);color:var(--texte);border:2px solid var(--bleu);border-radius:6px}
+.scroll{overflow-x:auto;background:var(--carte);margin-top:12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--ligne);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th button{font:inherit;font-weight:700;background:none;border:0;color:var(--bleu);cursor:pointer;padding:0}
+small{opacity:.75}#gardiens label{display:block;margin-top:8px}#combi{font-weight:700}
+</style></head><body><main>
+<h1>Matchups NHL</h1>
+<p id="etat">Chargement…</p>
+<select id="match" aria-label="Choisir un match"></select>
+<p id="infos"></p>
+<div id="gardiens"></div>
+<p id="combi" aria-live="polite"></p>
+<div class="scroll"><table><thead><tr id="tete"></tr></thead><tbody id="corps"></tbody></table></div>
+<p><small>MJ : matchs joués. Forme : points sur les 10 derniers matchs. P(…) : chance estimée d’au moins un but, une passe ou un point. Le gardien titulaire est une supposition : corrigez-le dès qu’il est annoncé. Cochez des joueurs pour estimer un combiné ; le calcul suppose des événements indépendants, ce qui est approximatif dans un même match. Estimations sans garantie de gain.</small></p>
+</main><script>
+const cols=[["nom","Joueur"],["mj","MJ"],["b","B"],["a","A"],["pts","Pts"],["forme","Forme"],["pb","P(but)"],["pa","P(passe)"],["pp","P(point)"]];
+let data, tri="pp";
+const sel=document.getElementById("match"), $=id=>document.getElementById(id);
+const choisi={}, combi=new Map(), noms={pb:"but",pa:"passe",pp:"point"};
+function afficher(){
+  const m=data.matchs[sel.value]; if(!m) return;
+  $("infos").textContent=(m.officiel?"Composition officielle prise en compte.":"Composition pas encore publiée : joueurs présents au dernier match.")+(data.blessures_ok?"":" Attention : liste des blessés indisponible.");
+  let lignes=[];
+  $("gardiens").innerHTML="";
+  for(const [eq,e] of Object.entries(m.equipes)){
+    const adv=eq===m.dom?m.ext:m.dom, a=m.equipes[adv], cle=sel.value+adv, i=choisi[cle]||0;
+    const fg=a.gardiens[i]?a.gardiens[i].f:1;
+    const f=(eq===m.dom?1.05:0.95)*(a.defense+fg)/2;
+    const p=l=>Math.round(100*(1-Math.exp(-l*f)));
+    lignes.push(...e.joueurs.map(j=>({...j,pb:p(j.lb),pa:p(j.la),pp:p(j.lp)})));
+    const lab=document.createElement("label");
+    lab.innerHTML=`Gardien ${adv} (contre ${eq}) <select>${a.gardiens.map((g,k)=>`<option value="${k}">${g.nom}, ${(100*g.sv).toFixed(1)} % d’arrêts</option>`).join("")}</select>`;
+    const s=lab.querySelector("select"); s.value=i;
+    s.onchange=()=>{choisi[cle]=+s.value;combi.clear();afficher()};
+    $("gardiens").append(lab);
+  }
+  lignes.sort((x,y)=>tri==="nom"?x.nom.localeCompare(y.nom):y[tri]-x[tri]);
+  $("corps").innerHTML=lignes.map(j=>"<tr>"+cols.map(([k])=>{
+    if(k==="nom") return `<td>${j.nom} <small>${j.eq}${j.doute?" ⚠ incertain":""}</small></td>`;
+    if(!noms[k]) return `<td>${j[k]}</td>`;
+    const id=j.nom+" ("+noms[k]+")";
+    return `<td><label>${j[k]} % <input type="checkbox" data-id="${id}" data-p="${j[k]}" ${combi.has(id)?"checked":""}></label></td>`;
+  }).join("")+"</tr>").join("");
+  total();
+}
+function total(){
+  const p=[...combi.values()].reduce((t,v)=>t*v/100,1);
+  $("combi").textContent=combi.size?`Combiné (${[...combi.keys()].join(", ")}) : ${(100*p).toFixed(1)} %. Cote minimale pour être rentable : ${p?(1/p).toFixed(2):"–"}.`:"";
+}
+$("corps").onchange=e=>{const d=e.target.dataset;e.target.checked?combi.set(d.id,+d.p):combi.delete(d.id);total()};
+document.getElementById("tete").innerHTML=cols.map(([k,t])=>`<th><button data-k="${k}">${t}</button></th>`).join("");
+document.getElementById("tete").onclick=e=>{if(e.target.dataset.k){tri=e.target.dataset.k;afficher()}};
+sel.onchange=()=>{combi.clear();afficher()};
+fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
+  data=d;
+  document.getElementById("etat").textContent=(d.matchs.length?"Mis à jour le ":"Aucun match à venir. Mis à jour le ")+new Date(d.maj).toLocaleString("fr-FR");
+  sel.innerHTML=d.matchs.map((m,i)=>`<option value="${i}">${m.ext} à ${m.dom}, ${new Date(m.debut).toLocaleString("fr-FR",{weekday:"short",hour:"2-digit",minute:"2-digit"})}</option>`).join("");
+  afficher();
+}).catch(()=>document.getElementById("etat").textContent="Pas encore de données : lancez la mise à jour dans l’onglet Actions de GitHub.");
+</script></body></html>
