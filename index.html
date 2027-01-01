@@ -40,7 +40,10 @@ dialog::backdrop{background:#000a}
 .cases div{background:var(--fond);border-radius:10px;padding:8px;text-align:center}
 .cases b{display:block;font-size:1.25rem}
 .cote{width:70px;padding:8px;font:inherit;border:2px solid var(--bleu);border-radius:8px;background:var(--carte);color:var(--texte)}.cote:disabled{border-color:var(--ligne)}
+.bloc{background:var(--carte);border-radius:14px;padding:12px 14px;margin-bottom:10px;border-left:6px solid var(--bleu)}.bloc div{margin-top:8px}
 </style></head><body><header><h1>🏒 Matchups NHL</h1><p>Stats, probabilités et résultats</p></header><main>
+<h2>Combinés du jour</h2>
+<div id="combines"></div>
 <h2>Sélection : plus de 65 % de chance d’un point</h2>
 <p id="bilan"></p>
 <p id="gains"></p>
@@ -97,11 +100,37 @@ $("corps").onchange=e=>{const d=e.target.dataset;e.target.checked?combi.set(d.id
 document.getElementById("tete").innerHTML=cols.map(([k,t])=>`<th><button data-k="${k}">${t}</button></th>`).join("");
 document.getElementById("tete").onclick=e=>{if(e.target.dataset.k){tri=e.target.dataset.k;afficher()}};
 sel.onchange=()=>{combi.clear();afficher()};
+function combines(){
+  const maintenant=Date.now(), liste=[];
+  data.matchs.forEach((m,n)=>{
+    if(Date.parse(m.debut)<=maintenant) return;
+    for(const [eq,e] of Object.entries(m.equipes)){
+      const a=m.equipes[eq===m.dom?m.ext:m.dom];
+      const f=(eq===m.dom?1.05:0.95)*(a.defense+(a.gardiens[0]?a.gardiens[0].f:1))/2;
+      e.joueurs.filter(j=>!j.doute).forEach(j=>liste.push({...j,n,p:1-Math.exp(-j.lp*f)}));
+    }
+  });
+  liste.sort((x,y)=>y.p-x.p);
+  // un joueur par match tant que c'est possible
+  const choisir=dispo=>{
+    const c=[];
+    for(const j of dispo) if(c.length<3&&!c.some(x=>x.n===j.n)) c.push(j);
+    for(const j of dispo) if(c.length<3&&!c.includes(j)) c.push(j);
+    return c;
+  };
+  const a=choisir(liste), b=choisir(liste.filter(j=>!a.includes(j)));
+  $("combines").innerHTML=[["Le plus probable",a],["Un peu moins sûr",b]].map(([titre,c])=>{
+    if(c.length<3) return "";
+    const p=c.reduce((t,j)=>t*j.p,1);
+    return `<div class="bloc"><b>${titre} : ${(100*p).toFixed(0)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(j=>`<div>${tete(j,data.saison)}<button class="joueur" data-j="${j.id}">${j.nom}</button> ${logo(j.eq)} ${(100*j.p).toFixed(0)} % de prendre un point</div>`).join("")}</div>`;
+  }).join("")||"<p>Pas assez de joueurs pour un combiné.</p>";
+}
 fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
   data=d;
   document.getElementById("etat").textContent=(d.matchs.length?"Mis à jour le ":"Aucun match à venir. Mis à jour le ")+new Date(d.maj).toLocaleString("fr-FR");
   sel.innerHTML=d.matchs.map((m,i)=>`<option value="${i}">${m.ext} à ${m.dom}, ${new Date(m.debut).toLocaleString("fr-FR",{weekday:"short",hour:"2-digit",minute:"2-digit"})}</option>`).join("");
   afficher();
+  combines();
 }).catch(()=>document.getElementById("etat").textContent="Pas encore de données : lancez la mise à jour dans l’onglet Actions de GitHub.");
 let cotes={}, tout=[];
 try{cotes=JSON.parse(localStorage.getItem("cotes"))||{}}catch(e){}
