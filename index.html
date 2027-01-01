@@ -3,20 +3,37 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Matchups NHL</title>
 <style>
-:root{--fond:#eef4f8;--carte:#fff;--texte:#10243a;--ligne:#c9d9e6;--bleu:#1257a8;--rouge:#c8102e}
-@media(prefers-color-scheme:dark){:root{--fond:#0c1b2a;--carte:#132638;--texte:#e8f1f8;--ligne:#2a4259;--bleu:#6db3ff;--rouge:#ff6b7d}}
-body{margin:0;background:var(--fond);color:var(--texte);font:15px system-ui,sans-serif}
-main{max-width:760px;margin:auto;padding:16px}
-h1{margin:0;border-bottom:4px solid var(--rouge);padding-bottom:8px}
-select{width:100%;padding:10px;font:inherit;background:var(--carte);color:var(--texte);border:2px solid var(--bleu);border-radius:6px}
-.scroll{overflow-x:auto;background:var(--carte);margin-top:12px}
+:root{--fond:#e9f2f9;--carte:#fff;--texte:#0d2036;--ligne:#dbe7f1;--bleu:#1257a8;--rouge:#c8102e;--nuit:#0b1f38}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--fond:#08131f;--carte:#112337;--texte:#eaf3fb;--ligne:#223a54;--bleu:#73b7ff;--rouge:#ff6b7d;--nuit:#050d17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font:15px/1.45 system-ui,sans-serif}
+header{background:var(--nuit);color:#fff;text-align:center;padding:28px 16px 24px;border-bottom:6px solid #c8102e;box-shadow:0 5px 0 #1257a8}
+h1{margin:0;font-size:2.2rem;text-transform:uppercase;letter-spacing:.06em;font-style:italic}
+header p{margin:4px 0 0;color:#b9d4ee}
+main{max-width:820px;margin:auto;padding:20px 12px}
+h2{font-size:1.15rem;border-left:6px solid var(--rouge);padding-left:10px;margin:28px 0 10px}
+#bilan,#infos,#etat{background:var(--carte);border-radius:12px;padding:10px 14px}
+select{width:100%;padding:12px;margin-top:4px;font:inherit;background:var(--carte);color:var(--texte);border:2px solid var(--bleu);border-radius:12px}
+#gardiens label{display:block;margin-top:10px;font-weight:600}
+details{background:var(--carte);border-radius:14px;margin-bottom:10px;overflow:hidden;box-shadow:0 2px 10px #0b1f3822}
+summary{padding:12px 14px;font-weight:700;cursor:pointer;color:var(--bleu)}
+.scroll{overflow-x:auto;background:var(--carte);border-radius:14px;margin-top:12px;box-shadow:0 2px 10px #0b1f3822}
+details .scroll{margin:0;box-shadow:none}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{padding:8px 6px;border-bottom:1px solid var(--ligne);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
+th,td{padding:10px 8px;border-bottom:1px solid var(--ligne);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;font-weight:600;position:sticky;left:0;background:var(--carte)}
+thead th{border-bottom:3px solid var(--bleu)}
+tbody tr:hover td{background:var(--ligne)}
 th button{font:inherit;font-weight:700;background:none;border:0;color:var(--bleu);cursor:pointer;padding:0}
-small{opacity:.75}#gardiens label{display:block;margin-top:8px}#combi{font-weight:700}
-</style></head><body><main>
-<h1>Matchups NHL</h1>
+td label{cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;vertical-align:-3px;accent-color:var(--rouge)}
+#combi:not(:empty){background:var(--nuit);color:#fff;border-radius:12px;padding:12px 14px;position:sticky;bottom:8px;z-index:2;font-weight:700}
+small{opacity:.7;font-weight:400}
+</style></head><body><header><h1>🏒 Matchups NHL</h1><p>Stats, probabilités et résultats</p></header><main>
+<h2>Sélection : plus de 65 % de chance d’un point</h2>
+<p id="bilan"></p>
+<div id="selection"></div>
+<h2>Tous les matchs</h2>
 <p id="etat">Chargement…</p>
 <select id="match" aria-label="Choisir un match"></select>
 <p id="infos"></p>
@@ -69,4 +86,12 @@ fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
   sel.innerHTML=d.matchs.map((m,i)=>`<option value="${i}">${m.ext} à ${m.dom}, ${new Date(m.debut).toLocaleString("fr-FR",{weekday:"short",hour:"2-digit",minute:"2-digit"})}</option>`).join("");
   afficher();
 }).catch(()=>document.getElementById("etat").textContent="Pas encore de données : lancez la mise à jour dans l’onglet Actions de GitHub.");
+fetch("historique.json?"+Date.now()).then(r=>r.json()).then(histo=>{
+  const texte={oui:"✅ Réussi",non:"❌ Raté",absent:"N’a pas joué"};
+  const jours=Object.keys(histo).sort().reverse();
+  const finis=jours.flatMap(d=>histo[d]).filter(c=>c.res==="oui"||c.res==="non");
+  const ok=finis.filter(c=>c.res==="oui").length;
+  $("bilan").textContent=finis.length?`Bilan : ${ok} réussis sur ${finis.length} (${Math.round(100*ok/finis.length)} %), pour ${Math.round(finis.reduce((t,c)=>t+c.p,0)/finis.length)} % annoncés en moyenne.`:"Pas encore de résultat vérifié.";
+  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${c.nom} <small>${c.eq} contre ${c.adv}</small></td><td>${c.p} %</td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
+}).catch(()=>$("bilan").textContent="La sélection apparaîtra après la prochaine mise à jour.");
 </script></body></html>

@@ -1,5 +1,5 @@
 """Télécharge les stats NHL et calcule les probabilités des matchs à venir -> site/data.json"""
-import json, os, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import json, math, os, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 WEB = "https://api-web.nhle.com/v1"
@@ -25,10 +25,11 @@ defense = {t["teamAbbrev"]["default"]: t["goalAgainst"] / t["gamesPlayed"]
 moyenne = sum(defense.values()) / len(defense)
 
 # Prochaine journée avec des matchs non terminés
-matchs = []
+matchs, date_jour = [], None
 for jour in get(f"{WEB}/schedule/now")["gameWeek"]:
     matchs = [g for g in jour["games"] if g["gameState"] in ("FUT", "PRE")]
     if matchs:
+        date_jour = jour["date"]
         break
 
 def stats(rapport):
@@ -132,8 +133,63 @@ for g in matchs:
             "joueurs": liste[:12],
             "defense": round(defense.get(equipe, moyenne) / moyenne, 3),
             "gardiens": liste_gardiens(equipe, date_match, presents)}
-    sortie.append({"dom": dom, "ext": ext, "debut": g["startTimeUTC"],
+    sortie.append({"id": g["id"], "dom": dom, "ext": ext, "debut": g["startTimeUTC"],
                    "officiel": bool(presents), "equipes": equipes})
+
+# --- Sélection du jour et vérification des résultats ---
+# L'historique est relu sur le site publié, puis republié
+historique = {}
+depot = os.environ.get("GITHUB_REPOSITORY")
+if depot:
+    proprietaire, nom_depot = depot.split("/")
+    adresse = f"https://{proprietaire}.github.io/{nom_depot}/historique.json?t={int(time.time())}"
+    try:
+        with urllib.request.urlopen(adresse, timeout=30) as r:
+            historique = json.load(r)
+    except urllib.error.HTTPError as erreur:
+        if erreur.code != 404:  # ne jamais écraser l'historique par un vide
+            raise
+
+maintenant = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+candidats = []
+for m in sortie:
+    if m["debut"] <= maintenant:
+        continue
+    for equipe, adv, lieu in ((m["dom"], m["ext"], 1.05), (m["ext"], m["dom"], 0.95)):
+        a = m["equipes"][adv]
+        fg = a["gardiens"][0]["f"] if a["gardiens"] else 1
+        f = lieu * (a["defense"] + fg) / 2
+        for j in m["equipes"][equipe]["joueurs"]:
+            p = 100 * (1 - math.exp(-j["lp"] * f))
+            if p > 65 and not j["doute"]:
+                candidats.append({"match": m["id"], "debut": m["debut"], "nom": j["nom"],
+                                  "eq": equipe, "adv": adv, "p": round(p, 1), "res": None})
+
+if date_jour:
+    # les choix des matchs commencés sont figés
+    figes = [c for c in historique.get(date_jour, []) if c["debut"] <= maintenant]
+    candidats.sort(key=lambda c: c["p"], reverse=True)
+    historique[date_jour] = figes + candidats[:max(0, 10 - len(figes))]
+
+ids = {p["skaterFullName"] + equipe_de(p): p["playerId"] for p in joueurs}
+etats, journaux = {}, {}
+for choix in (c for liste in historique.values() for c in liste):
+    if choix["res"] is not None or choix["debut"] > maintenant:
+        continue
+    mid = choix["match"]
+    if mid not in etats:
+        etats[mid] = get(f"{WEB}/gamecenter/{mid}/landing")["gameState"]
+    pid = ids.get(choix["nom"] + choix["eq"])
+    if etats[mid] not in ("OFF", "FINAL") or not pid:
+        continue
+    if pid not in journaux:
+        journaux[pid] = journal(pid)
+    ligne = next((l for l in journaux[pid] if l.get("gameId") == mid), None)
+    choix["res"] = "absent" if ligne is None else ("oui" if ligne["points"] > 0 else "non")
+
+os.makedirs("site", exist_ok=True)
+with open("site/historique.json", "w", encoding="utf-8") as fichier:
+    json.dump(historique, fichier, ensure_ascii=False)
 
 os.makedirs("site", exist_ok=True)
 with open("site/data.json", "w", encoding="utf-8") as fichier:
