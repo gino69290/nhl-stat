@@ -1,5 +1,5 @@
 """Télécharge les stats NHL et calcule les probabilités des matchs à venir -> site/data.json"""
-import json, os, re, time, unicodedata, urllib.request
+import json, os, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 WEB = "https://api-web.nhle.com/v1"
@@ -11,8 +11,10 @@ def get(url):
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.load(r)
-        except Exception:
+        except Exception as erreur:
             if essai == 2:
+                if isinstance(erreur, urllib.error.HTTPError):
+                    print("Adresse refusée :", url, erreur.read()[:500])
                 raise
             time.sleep(3)
 
@@ -29,7 +31,20 @@ for jour in get(f"{WEB}/schedule/now")["gameWeek"]:
     if matchs:
         break
 
-joueurs = get(f"{REST}/skater/summary?limit=-1&cayenneExp=seasonId={saison}%20and%20gameTypeId=2")["data"]
+def stats(rapport):
+    """Lit un rapport de l'API stats par pages de 100 lignes."""
+    lignes = []
+    while True:
+        params = urllib.parse.urlencode({
+            "cayenneExp": f"seasonId={saison} and gameTypeId=2",
+            "sort": "playerId", "start": len(lignes), "limit": 100},
+            quote_via=urllib.parse.quote)
+        page = get(f"{REST}/{rapport}?{params}")["data"]
+        lignes += page
+        if len(page) < 100:
+            return lignes
+
+joueurs = stats("skater/summary")
 
 def norme(nom):
     t = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode()
@@ -45,7 +60,7 @@ except Exception:
     blessures_ok = False
 ABSENT = ("Out", "Injured Reserve", "Suspension")
 
-gardiens = get(f"{REST}/goalie/summary?limit=-1&cayenneExp=seasonId={saison}%20and%20gameTypeId=2")["data"]
+gardiens = stats("goalie/summary")
 arrets = [p for p in gardiens if p["savePct"] is not None]
 sv_moyen = sum(p["savePct"] * p["gamesPlayed"] for p in arrets) / sum(p["gamesPlayed"] for p in arrets)
 
