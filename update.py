@@ -35,9 +35,16 @@ def stats(rapport):
     """Lit un rapport de l'API stats par pages de 100 lignes."""
     lignes = []
     while True:
+        # Format imposé par la NHL depuis décembre 2026 (celui de nhl.com)
+        tri = "wins" if rapport.startswith("goalie") else "points"
         params = urllib.parse.urlencode({
-            "cayenneExp": f"seasonId={saison} and gameTypeId=2",
-            "sort": "playerId", "start": len(lignes), "limit": 100},
+            "isAggregate": "false", "isGame": "false",
+            "sort": json.dumps([{"property": tri, "direction": "DESC"},
+                                {"property": "playerId", "direction": "ASC"}],
+                               separators=(",", ":")),
+            "start": len(lignes), "limit": 100,
+            "factCayenneExp": "gamesPlayed>=1",
+            "cayenneExp": f"gameTypeId=2 and seasonId<={saison} and seasonId>={saison}"},
             quote_via=urllib.parse.quote)
         page = get(f"{REST}/{rapport}?{params}")["data"]
         lignes += page
