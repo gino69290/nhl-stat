@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matchups NBA</title>
+<style>
+:root{--fond:#e9f2f9;--carte:#fff;--texte:#0d2036;--ligne:#dbe7f1;--bleu:#1257a8;--rouge:#c8102e;--nuit:#0b1f38}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--fond:#08131f;--carte:#112337;--texte:#eaf3fb;--ligne:#223a54;--bleu:#73b7ff;--rouge:#ff6b7d;--nuit:#050d17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font:15px/1.45 system-ui,sans-serif}
+header{background:var(--nuit);color:#fff;text-align:center;padding:28px 16px 24px;border-bottom:6px solid #c8102e;box-shadow:0 5px 0 #1257a8}
+h1{margin:0;font-size:2.2rem;text-transform:uppercase;letter-spacing:.06em;font-style:italic}
+header p{margin:4px 0 0;color:#b9d4ee}
+main{max-width:820px;margin:auto;padding:20px 12px}
+h2{font-size:1.15rem;border-left:6px solid var(--rouge);padding-left:10px;margin:28px 0 10px}
+#bilan,#gains,#infos,#etat{background:var(--carte);border-radius:12px;padding:10px 14px}
+select{width:100%;padding:12px;margin-top:4px;font:inherit;background:var(--carte);color:var(--texte);border:2px solid var(--bleu);border-radius:12px}
+#gardiens label{display:block;margin-top:10px;font-weight:600}
+details{background:var(--carte);border-radius:14px;margin-bottom:10px;overflow:hidden;box-shadow:0 2px 10px #0b1f3822}
+summary{padding:12px 14px;font-weight:700;cursor:pointer;color:var(--bleu)}
+.scroll{overflow-x:auto;background:var(--carte);border-radius:14px;margin-top:12px;box-shadow:0 2px 10px #0b1f3822}
+details .scroll{margin:0;box-shadow:none}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;border-bottom:1px solid var(--ligne);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;font-weight:600;position:sticky;left:0;background:var(--carte)}
+thead th{border-bottom:3px solid var(--bleu)}
+tbody tr:hover td{background:var(--ligne)}
+th button{font:inherit;font-weight:700;background:none;border:0;color:var(--bleu);cursor:pointer;padding:0}
+td label{cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;vertical-align:-3px;accent-color:var(--rouge)}
+#combi:not(:empty){background:var(--nuit);color:#fff;border-radius:12px;padding:12px 14px;position:sticky;bottom:8px;z-index:2;font-weight:700}
+small{opacity:.7;font-weight:400}
+.tete{width:40px;height:40px;border-radius:50%;background:#dbe7f1;vertical-align:middle;margin-right:8px}
+.logo{width:28px;height:28px;vertical-align:middle;background:#fff;border-radius:50%;padding:2px}
+#affiche{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:14px}
+#affiche .logo{width:80px;height:80px;padding:8px}
+.joueur{font:inherit;font-weight:700;background:none;border:0;padding:0;color:var(--bleu);text-decoration:underline;cursor:pointer}
+dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:16px;padding:16px;background:var(--carte);color:var(--texte)}
+dialog::backdrop{background:#000a}
+.cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px}
+.cases div{background:var(--fond);border-radius:10px;padding:8px;text-align:center}
+.cases b{display:block;font-size:1.25rem}
+.cote{width:70px;padding:8px;font:inherit;border:2px solid var(--bleu);border-radius:8px;background:var(--carte);color:var(--texte)}.cote:disabled{border-color:var(--ligne)}
+.bloc{background:var(--carte);border-radius:14px;padding:12px 14px;margin-bottom:10px;border-left:6px solid var(--bleu)}.bloc div{margin-top:8px}
+nav{display:flex;justify-content:center;gap:10px;margin-top:22px}nav a{padding:8px 22px;border-radius:20px;background:var(--carte);color:var(--bleu);font-weight:700;text-decoration:none;box-shadow:0 2px 8px #0b1f3822}
+</style></head><body>
+<header><h1>🏀 Matchups NBA</h1><p>Points, rebonds, passes</p></header>
+<nav><a href="index.html">🏒 NHL</a><a href="nba.html">🏀 NBA</a></nav>
+<main>
+<p id="etat">Chargement…</p>
+<h2>Combinés du jour</h2><div id="combines"></div>
+<h2>Sélection et résultats</h2><p id="bilan"></p><div id="selection"></div>
+<h2>Joueurs</h2>
+<select id="stat" aria-label="Statistique"><option value="PTS">Points</option><option value="REB">Rebonds</option><option value="AST">Passes</option></select>
+<div class="scroll"><table id="table"></table></div>
+<p><small>Calcul sur les 15 derniers matchs (moyenne et régularité), ajusté selon les points encaissés par l’adversaire et le domicile. Modèle non vérifié, sans garantie de gain. Vérifiez les compositions avant le match.</small></p>
+</main><script>
+const $=id=>document.getElementById(id), noms={PTS:"points",REB:"rebonds",AST:"passes"};
+const img=(src,c)=>src?`<img class="${c}" src="${src}" alt="" loading="lazy" onerror="this.remove()">`:"";
+const qui=j=>`${img(j.photo,"tete")}${j.nom} ${img(j.logo,"logo")} <small>contre ${j.adv}${j.doute?" ⚠":""}</small>`;
+fetch("nba.json?"+Date.now()).then(r=>r.json()).then(d=>{
+  $("etat").textContent="Mis à jour le "+new Date(d.maj).toLocaleString("fr-FR");
+  $("combines").innerHTML=d.combines.map(([t,c])=>{const p=c.reduce((a,x)=>a*x.p/100,1);
+    return `<div class="bloc"><b>${t} : ${(100*p).toFixed(1)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(x=>`<div>${qui(x)} : ${x.palier}+ ${noms[x.k]} (${x.p} %)</div>`).join("")}</div>`}).join("")||"<p>Aucun combiné disponible pour le moment.</p>";
+  const dessiner=()=>{const k=$("stat").value, l=d.joueurs.filter(j=>j.stats[k]), seuils=l[0]?Object.keys(l[0].stats[k].probas):[];
+    l.sort((a,b)=>b.stats[k].moy-a.stats[k].moy);
+    $("table").innerHTML=`<tr><th>Joueur</th><th>Moy.</th>${seuils.map(s=>`<th>${s}+</th>`).join("")}</tr>`+l.map(j=>`<tr><td>${qui(j)}</td><td>${j.stats[k].moy}</td>${seuils.map(s=>`<td>${Math.round(j.stats[k].probas[s])} %</td>`).join("")}</tr>`).join("")};
+  $("stat").onchange=dessiner; dessiner();
+}).catch(()=>$("etat").textContent="Pas encore de données NBA : attendez la prochaine mise à jour.");
+fetch("historique_nba.json?"+Date.now()).then(r=>r.json()).then(h=>{
+  const txt={oui:"✅ Réussi",non:"❌ Raté",absent:"N’a pas joué"}, jours=Object.keys(h).sort().reverse();
+  const f=jours.flatMap(j=>h[j]).filter(c=>c.res==="oui"||c.res==="non"), ok=f.filter(c=>c.res==="oui").length;
+  $("bilan").textContent=f.length?`Bilan : ${ok} réussis sur ${f.length} (${Math.round(100*ok/f.length)} %).`:"Pas encore de résultat vérifié.";
+  $("selection").innerHTML=jours.slice(0,14).map((j,i)=>`<details ${i?"":"open"}><summary>${j.slice(6)}/${j.slice(4,6)} (${h[j].length} choix)</summary><div class="scroll"><table>${h[j].map(c=>`<tr><td>${qui(c)}</td><td>${c.palier}+ ${noms[c.k]}</td><td>${c.p} %</td><td>${txt[c.res]||"En attente"}</td></tr>`).join("")}</table></div></details>`).join("");
+}).catch(()=>{});
+</script></body></html>

@@ -1,0 +1,24 @@
+name: Mise a jour NHL
+on:
+  workflow_dispatch:
+  push:
+  schedule:
+    - cron: "7,37 * * * *"
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - run: python update.py && python update_nba.py && cp index.html nba.html site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
