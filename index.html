@@ -107,22 +107,21 @@ function combines(){
     for(const [eq,e] of Object.entries(m.equipes)){
       const a=m.equipes[eq===m.dom?m.ext:m.dom];
       const f=(eq===m.dom?1.05:0.95)*(a.defense+(a.gardiens[0]?a.gardiens[0].f:1))/2;
-      e.joueurs.filter(j=>!j.doute).forEach(j=>liste.push({...j,n,p:1-Math.exp(-j.lp*f)}));
+      e.joueurs.filter(j=>!j.doute).forEach(j=>liste.push({...j,n,p:1-Math.exp(-j.lp*f),but:1-Math.exp(-j.lb*f)}));
     }
   });
-  liste.sort((x,y)=>y.p-x.p);
   // un joueur par match tant que c'est possible
-  const choisir=dispo=>{
-    const c=[];
-    for(const j of dispo) if(c.length<3&&!c.some(x=>x.n===j.n)) c.push(j);
-    for(const j of dispo) if(c.length<3&&!c.includes(j)) c.push(j);
+  const choisir=(cle,taille,exclus=[])=>{
+    const dispo=liste.filter(j=>!exclus.includes(j)).sort((x,y)=>y[cle]-x[cle]), c=[];
+    for(const j of dispo) if(c.length<taille&&!c.some(x=>x.n===j.n)) c.push(j);
+    for(const j of dispo) if(c.length<taille&&!c.includes(j)) c.push(j);
     return c;
   };
-  const a=choisir(liste), b=choisir(liste.filter(j=>!a.includes(j)));
-  $("combines").innerHTML=[["Le plus probable",a],["Un peu moins sûr",b]].map(([titre,c])=>{
-    if(c.length<3) return "";
-    const p=c.reduce((t,j)=>t*j.p,1);
-    return `<div class="bloc"><b>${titre} : ${(100*p).toFixed(0)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(j=>`<div>${tete(j,data.saison)}<button class="joueur" data-j="${j.id}">${j.nom}</button> ${logo(j.eq)} ${(100*j.p).toFixed(0)} % de prendre un point</div>`).join("")}</div>`;
+  $("combines").innerHTML=[["Points, le plus probable","p",3,"de prendre un point"],["Un peu moins sûr","p",3,"de prendre un point",choisir("p",3)],["Buteurs","but",3,"de marquer"],["Grosse cote aux points","p",6,"de prendre un point"]].map(([titre,cle,taille,libelle,exclus])=>{
+    const c=choisir(cle,taille,exclus);
+    if(c.length<taille) return "";
+    const p=c.reduce((t,j)=>t*j[cle],1);
+    return `<div class="bloc"><b>${titre} : ${(100*p).toFixed(1)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(j=>`<div>${tete(j,data.saison)}<button class="joueur" data-j="${j.id}">${j.nom}</button> ${logo(j.eq)} ${(100*j[cle]).toFixed(0)} % ${libelle}</div>`).join("")}</div>`;
   }).join("")||"<p>Pas assez de joueurs pour un combiné.</p>";
 }
 fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
