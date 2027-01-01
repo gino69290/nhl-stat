@@ -12,7 +12,7 @@ h1{margin:0;font-size:2.2rem;text-transform:uppercase;letter-spacing:.06em;font-
 header p{margin:4px 0 0;color:#b9d4ee}
 main{max-width:820px;margin:auto;padding:20px 12px}
 h2{font-size:1.15rem;border-left:6px solid var(--rouge);padding-left:10px;margin:28px 0 10px}
-#bilan,#infos,#etat{background:var(--carte);border-radius:12px;padding:10px 14px}
+#bilan,#gains,#infos,#etat{background:var(--carte);border-radius:12px;padding:10px 14px}
 select{width:100%;padding:12px;margin-top:4px;font:inherit;background:var(--carte);color:var(--texte);border:2px solid var(--bleu);border-radius:12px}
 #gardiens label{display:block;margin-top:10px;font-weight:600}
 details{background:var(--carte);border-radius:14px;margin-bottom:10px;overflow:hidden;box-shadow:0 2px 10px #0b1f3822}
@@ -39,9 +39,11 @@ dialog::backdrop{background:#000a}
 .cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px}
 .cases div{background:var(--fond);border-radius:10px;padding:8px;text-align:center}
 .cases b{display:block;font-size:1.25rem}
+.cote{width:70px;padding:8px;font:inherit;border:2px solid var(--bleu);border-radius:8px;background:var(--carte);color:var(--texte)}.cote:disabled{border-color:var(--ligne)}
 </style></head><body><header><h1>🏒 Matchups NHL</h1><p>Stats, probabilités et résultats</p></header><main>
 <h2>Sélection : plus de 65 % de chance d’un point</h2>
 <p id="bilan"></p>
+<p id="gains"></p>
 <div id="selection"></div>
 <h2>Tous les matchs</h2>
 <p id="etat">Chargement…</p>
@@ -101,13 +103,36 @@ fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{
   sel.innerHTML=d.matchs.map((m,i)=>`<option value="${i}">${m.ext} à ${m.dom}, ${new Date(m.debut).toLocaleString("fr-FR",{weekday:"short",hour:"2-digit",minute:"2-digit"})}</option>`).join("");
   afficher();
 }).catch(()=>document.getElementById("etat").textContent="Pas encore de données : lancez la mise à jour dans l’onglet Actions de GitHub.");
+let cotes={}, tout=[];
+try{cotes=JSON.parse(localStorage.getItem("cotes"))||{}}catch(e){}
+function gains(){
+  let n=0,g=0;
+  for(const c of tout){
+    const k=cotes[c.match+"-"+(c.id||c.nom)];
+    if(k&&(c.res==="oui"||c.res==="non")){n++;g+=c.res==="oui"?k-1:-1}
+  }
+  $("gains").textContent=n?`Gains fictifs à 1 € par sélection : ${g>=0?"+":""}${g.toFixed(2)} € sur ${n} paris.`:"Saisissez les cotes avant les matchs pour suivre vos gains fictifs.";
+  document.querySelectorAll(".cote").forEach(i=>{
+    const a=i.closest("tr").querySelector(".avis"), k=cotes[i.dataset.c];
+    a.textContent=!k?"":k*a.dataset.p>100?"👍 cote intéressante":"👎 cote trop basse";
+  });
+}
+$("selection").addEventListener("change",e=>{
+  if(!e.target.classList.contains("cote")) return;
+  const k=parseFloat(e.target.value.replace(",","."));
+  if(k>1) cotes[e.target.dataset.c]=k; else {delete cotes[e.target.dataset.c];e.target.value=""}
+  try{localStorage.setItem("cotes",JSON.stringify(cotes))}catch(err){}
+  gains();
+});
 fetch("historique.json?"+Date.now()).then(r=>r.json()).then(histo=>{
   const texte={oui:"✅ Réussi",non:"❌ Raté",absent:"N’a pas joué"};
   const jours=Object.keys(histo).sort().reverse();
+  tout=jours.flatMap(d=>histo[d]);
   const finis=jours.flatMap(d=>histo[d]).filter(c=>c.res==="oui"||c.res==="non");
   const ok=finis.filter(c=>c.res==="oui").length;
   $("bilan").textContent=finis.length?`Bilan : ${ok} réussis sur ${finis.length} (${Math.round(100*ok/finis.length)} %), pour ${Math.round(finis.reduce((t,c)=>t+c.p,0)/finis.length)} % annoncés en moyenne.`:"Pas encore de résultat vérifié.";
-  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${tete(c,c.saison)}<button class="joueur" data-j="${c.id}">${c.nom}</button> ${logo(c.eq)} <small>contre</small> ${logo(c.adv)}</td><td>${c.p} %</td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
+  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${tete(c,c.saison)}<button class="joueur" data-j="${c.id}">${c.nom}</button> ${logo(c.eq)} <small>contre</small> ${logo(c.adv)}</td><td>${c.p} %</td><td><input class="cote" inputmode="decimal" placeholder="Cote" aria-label="Cote Winamax ${c.nom}" data-c="${c.match}-${c.id||c.nom}" value="${cotes[c.match+"-"+(c.id||c.nom)]||""}" ${c.debut<=new Date().toISOString()?"disabled":""}></td><td class="avis" data-p="${c.p}"></td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
+  gains();
 }).catch(()=>$("bilan").textContent="La sélection apparaîtra après la prochaine mise à jour.");
 
 document.addEventListener("click",e=>{
