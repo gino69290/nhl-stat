@@ -29,6 +29,10 @@ td label{cursor:pointer}
 input[type=checkbox]{width:17px;height:17px;vertical-align:-3px;accent-color:var(--rouge)}
 #combi:not(:empty){background:var(--nuit);color:#fff;border-radius:12px;padding:12px 14px;position:sticky;bottom:8px;z-index:2;font-weight:700}
 small{opacity:.7;font-weight:400}
+.tete{width:40px;height:40px;border-radius:50%;background:#dbe7f1;vertical-align:middle;margin-right:8px}
+.logo{width:28px;height:28px;vertical-align:middle;background:#fff;border-radius:50%;padding:2px}
+#affiche{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:14px}
+#affiche .logo{width:80px;height:80px;padding:8px}
 </style></head><body><header><h1>🏒 Matchups NHL</h1><p>Stats, probabilités et résultats</p></header><main>
 <h2>Sélection : plus de 65 % de chance d’un point</h2>
 <p id="bilan"></p>
@@ -36,6 +40,7 @@ small{opacity:.7;font-weight:400}
 <h2>Tous les matchs</h2>
 <p id="etat">Chargement…</p>
 <select id="match" aria-label="Choisir un match"></select>
+<div id="affiche"></div>
 <p id="infos"></p>
 <div id="gardiens"></div>
 <p id="combi" aria-live="polite"></p>
@@ -45,9 +50,12 @@ small{opacity:.7;font-weight:400}
 const cols=[["nom","Joueur"],["mj","MJ"],["b","B"],["a","A"],["pts","Pts"],["forme","Forme"],["pb","P(but)"],["pa","P(passe)"],["pp","P(point)"]];
 let data, tri="pp";
 const sel=document.getElementById("match"), $=id=>document.getElementById(id);
+const logo=e=>`<img class="logo" src="https://assets.nhle.com/logos/nhl/svg/${e}_light.svg" alt="${e}" onerror="this.replaceWith(this.alt)">`;
+const tete=(j,s)=>j.id?`<img class="tete" src="https://assets.nhle.com/mugs/nhl/${s}/${j.eq}/${j.id}.png" alt="" loading="lazy" onerror="this.remove()">`:"";
 const choisi={}, combi=new Map(), noms={pb:"but",pa:"passe",pp:"point"};
 function afficher(){
   const m=data.matchs[sel.value]; if(!m) return;
+  $("affiche").innerHTML=logo(m.ext)+" <span>à</span> "+logo(m.dom);
   $("infos").textContent=(m.officiel?"Composition officielle prise en compte.":"Composition pas encore publiée : joueurs présents au dernier match.")+(data.blessures_ok?"":" Attention : liste des blessés indisponible.");
   let lignes=[];
   $("gardiens").innerHTML="";
@@ -65,7 +73,7 @@ function afficher(){
   }
   lignes.sort((x,y)=>tri==="nom"?x.nom.localeCompare(y.nom):y[tri]-x[tri]);
   $("corps").innerHTML=lignes.map(j=>"<tr>"+cols.map(([k])=>{
-    if(k==="nom") return `<td>${j.nom} <small>${j.eq}${j.doute?" ⚠ incertain":""}</small></td>`;
+    if(k==="nom") return `<td>${tete(j,data.saison)}${j.nom} ${logo(j.eq)}<small>${j.doute?" ⚠ incertain":""}</small></td>`;
     if(!noms[k]) return `<td>${j[k]}</td>`;
     const id=j.nom+" ("+noms[k]+")";
     return `<td><label>${j[k]} % <input type="checkbox" data-id="${id}" data-p="${j[k]}" ${combi.has(id)?"checked":""}></label></td>`;
@@ -92,6 +100,6 @@ fetch("historique.json?"+Date.now()).then(r=>r.json()).then(histo=>{
   const finis=jours.flatMap(d=>histo[d]).filter(c=>c.res==="oui"||c.res==="non");
   const ok=finis.filter(c=>c.res==="oui").length;
   $("bilan").textContent=finis.length?`Bilan : ${ok} réussis sur ${finis.length} (${Math.round(100*ok/finis.length)} %), pour ${Math.round(finis.reduce((t,c)=>t+c.p,0)/finis.length)} % annoncés en moyenne.`:"Pas encore de résultat vérifié.";
-  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${c.nom} <small>${c.eq} contre ${c.adv}</small></td><td>${c.p} %</td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
+  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${tete(c,c.saison)}${c.nom} ${logo(c.eq)} <small>contre</small> ${logo(c.adv)}</td><td>${c.p} %</td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
 }).catch(()=>$("bilan").textContent="La sélection apparaîtra après la prochaine mise à jour.");
 </script></body></html>

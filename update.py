@@ -121,7 +121,7 @@ for g in matchs:
                 continue  # absent au dernier match de son équipe
             recents, n = j[:10], p["gamesPlayed"]
             liste.append({
-                "nom": p["skaterFullName"], "eq": equipe, "mj": n,
+                "id": p["playerId"], "nom": p["skaterFullName"], "eq": equipe, "mj": n,
                 "b": p["goals"], "a": p["assists"], "pts": p["points"],
                 "forme": sum(m["points"] for m in recents),
                 "doute": blessures.get(norme(p["skaterFullName"])) == "Day-To-Day",
@@ -163,7 +163,7 @@ for m in sortie:
             p = 100 * (1 - math.exp(-j["lp"] * f))
             if p > 65 and not j["doute"]:
                 candidats.append({"match": m["id"], "debut": m["debut"], "nom": j["nom"],
-                                  "eq": equipe, "adv": adv, "p": round(p, 1), "res": None})
+                                  "id": j["id"], "saison": saison, "eq": equipe, "adv": adv, "p": round(p, 1), "res": None})
 
 if date_jour:
     # les choix des matchs commencés sont figés
@@ -193,5 +193,5 @@ with open("site/historique.json", "w", encoding="utf-8") as fichier:
 
 os.makedirs("site", exist_ok=True)
 with open("site/data.json", "w", encoding="utf-8") as fichier:
-    json.dump({"maj": datetime.now(timezone.utc).isoformat(), "matchs": sortie, "blessures_ok": blessures_ok}, fichier, ensure_ascii=False)
+    json.dump({"saison": saison, "maj": datetime.now(timezone.utc).isoformat(), "matchs": sortie, "blessures_ok": blessures_ok}, fichier, ensure_ascii=False)
 print(len(sortie), "matchs")
