@@ -33,6 +33,12 @@ small{opacity:.7;font-weight:400}
 .logo{width:28px;height:28px;vertical-align:middle;background:#fff;border-radius:50%;padding:2px}
 #affiche{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:14px}
 #affiche .logo{width:80px;height:80px;padding:8px}
+.joueur{font:inherit;font-weight:700;background:none;border:0;padding:0;color:var(--bleu);text-decoration:underline;cursor:pointer}
+dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:16px;padding:16px;background:var(--carte);color:var(--texte)}
+dialog::backdrop{background:#000a}
+.cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px}
+.cases div{background:var(--fond);border-radius:10px;padding:8px;text-align:center}
+.cases b{display:block;font-size:1.25rem}
 </style></head><body><header><h1>🏒 Matchups NHL</h1><p>Stats, probabilités et résultats</p></header><main>
 <h2>Sélection : plus de 65 % de chance d’un point</h2>
 <p id="bilan"></p>
@@ -46,7 +52,8 @@ small{opacity:.7;font-weight:400}
 <p id="combi" aria-live="polite"></p>
 <div class="scroll"><table><thead><tr id="tete"></tr></thead><tbody id="corps"></tbody></table></div>
 <p><small>MJ : matchs joués. Forme : points sur les 10 derniers matchs. P(…) : chance estimée d’au moins un but, une passe ou un point. Le gardien titulaire est une supposition : corrigez-le dès qu’il est annoncé. Cochez des joueurs pour estimer un combiné ; le calcul suppose des événements indépendants, ce qui est approximatif dans un même match. Estimations sans garantie de gain.</small></p>
-</main><script>
+</main>
+<dialog id="fiche"></dialog><script>
 const cols=[["nom","Joueur"],["mj","MJ"],["b","B"],["a","A"],["pts","Pts"],["forme","Forme"],["pb","P(but)"],["pa","P(passe)"],["pp","P(point)"]];
 let data, tri="pp";
 const sel=document.getElementById("match"), $=id=>document.getElementById(id);
@@ -73,7 +80,7 @@ function afficher(){
   }
   lignes.sort((x,y)=>tri==="nom"?x.nom.localeCompare(y.nom):y[tri]-x[tri]);
   $("corps").innerHTML=lignes.map(j=>"<tr>"+cols.map(([k])=>{
-    if(k==="nom") return `<td>${tete(j,data.saison)}${j.nom} ${logo(j.eq)}<small>${j.doute?" ⚠ incertain":""}</small></td>`;
+    if(k==="nom") return `<td>${tete(j,data.saison)}<button class="joueur" data-j="${j.id}">${j.nom}</button> ${logo(j.eq)}<small>${j.doute?" ⚠ incertain":""}</small></td>`;
     if(!noms[k]) return `<td>${j[k]}</td>`;
     const id=j.nom+" ("+noms[k]+")";
     return `<td><label>${j[k]} % <input type="checkbox" data-id="${id}" data-p="${j[k]}" ${combi.has(id)?"checked":""}></label></td>`;
@@ -100,6 +107,18 @@ fetch("historique.json?"+Date.now()).then(r=>r.json()).then(histo=>{
   const finis=jours.flatMap(d=>histo[d]).filter(c=>c.res==="oui"||c.res==="non");
   const ok=finis.filter(c=>c.res==="oui").length;
   $("bilan").textContent=finis.length?`Bilan : ${ok} réussis sur ${finis.length} (${Math.round(100*ok/finis.length)} %), pour ${Math.round(finis.reduce((t,c)=>t+c.p,0)/finis.length)} % annoncés en moyenne.`:"Pas encore de résultat vérifié.";
-  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${tete(c,c.saison)}${c.nom} ${logo(c.eq)} <small>contre</small> ${logo(c.adv)}</td><td>${c.p} %</td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
+  $("selection").innerHTML=jours.slice(0,14).map((d,i)=>`<details ${i?"":"open"}><summary>${d} (${histo[d].length} joueurs)</summary><div class="scroll"><table>${histo[d].map(c=>`<tr><td>${tete(c,c.saison)}<button class="joueur" data-j="${c.id}">${c.nom}</button> ${logo(c.eq)} <small>contre</small> ${logo(c.adv)}</td><td>${c.p} %</td><td>${texte[c.res]||"En attente"}</td></tr>`).join("")||"<tr><td>Aucun joueur au-dessus de 65 %.</td></tr>"}</table></div></details>`).join("");
 }).catch(()=>$("bilan").textContent="La sélection apparaîtra après la prochaine mise à jour.");
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-j]"); if(!b||!data) return;
+  const j=data.matchs.flatMap(m=>Object.values(m.equipes).flatMap(q=>q.joueurs)).find(x=>String(x.id)===b.dataset.j);
+  const d=$("fiche"), fermer='<form method="dialog"><button>Fermer</button></form>';
+  if(!j||!j.fiche){d.innerHTML=fermer+"<p>Stats indisponibles : ce joueur ne figure pas dans les matchs à venir.</p>";d.showModal();return}
+  const s=j.fiche, v=x=>x??"–", pct=x=>x==null?"–":(100*x).toFixed(1)+" %";
+  const temps=s.timeOnIcePerGame==null?"–":Math.floor(s.timeOnIcePerGame/60)+":"+String(Math.round(s.timeOnIcePerGame)%60).padStart(2,"0");
+  const cases=[["Matchs",j.mj],["Buts",j.b],["Passes",j.a],["Points",j.pts],["Points/match",(j.pts/j.mj).toFixed(2)],["+/−",v(s.plusMinus)],["Tirs",v(s.shots)],["% au tir",pct(s.shootingPct)],["Buts en sup.",v(s.ppGoals)],["Points en sup.",v(s.ppPoints)],["Buts gagnants",v(s.gameWinningGoals)],["Pénalités (min)",v(s.penaltyMinutes)],["Temps de jeu",temps],["Mises au jeu",pct(s.faceoffWinPct)],["Poste",v(s.positionCode)]];
+  d.innerHTML=fermer+`<h2>${tete(j,data.saison)}${j.nom} ${logo(j.eq)}</h2><div class="cases">${cases.map(([t,x])=>`<div><b>${x}</b>${t}</div>`).join("")}</div><h2>10 derniers matchs</h2><div class="scroll"><table><tr>${["Date","Adv.","B","A","Pts","Tirs","+/−","Temps"].map(t=>`<th>${t}</th>`).join("")}</tr>${j.derniers.map(m=>`<tr>${[m.gameDate,m.opponentAbbrev,m.goals,m.assists,m.points,m.shots,m.plusMinus,m.toi].map(x=>`<td>${v(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  d.showModal();
+});
 </script></body></html>

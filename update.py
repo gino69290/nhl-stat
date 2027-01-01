@@ -121,7 +121,12 @@ for g in matchs:
                 continue  # absent au dernier match de son équipe
             recents, n = j[:10], p["gamesPlayed"]
             liste.append({
-                "id": p["playerId"], "nom": p["skaterFullName"], "eq": equipe, "mj": n,
+                "id": p["playerId"],
+                "fiche": {k: p.get(k) for k in ("positionCode", "plusMinus", "penaltyMinutes", "shots",
+                          "shootingPct", "ppGoals", "ppPoints", "gameWinningGoals", "timeOnIcePerGame", "faceoffWinPct")},
+                "derniers": [{k: m.get(k) for k in ("gameDate", "opponentAbbrev", "goals", "assists",
+                             "points", "shots", "plusMinus", "toi")} for m in recents],
+                "nom": p["skaterFullName"], "eq": equipe, "mj": n,
                 "b": p["goals"], "a": p["assists"], "pts": p["points"],
                 "forme": sum(m["points"] for m in recents),
                 "doute": blessures.get(norme(p["skaterFullName"])) == "Day-To-Day",
