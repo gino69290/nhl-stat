@@ -62,9 +62,13 @@ def combine(choix, taille, exclus=()):
 
 def calculer():
     auj = datetime.now(timezone.utc)
-    periode = f"{auj:%Y%m%d}-{auj + timedelta(days=7):%Y%m%d}"
-    avenir = sorted((m for m in get(f"{API}/scoreboard?dates={periode}&limit=100")["events"]
-                     if m["status"]["type"]["state"] != "post"), key=lambda m: m["date"])
+    # ESPN refuse les plages de dates (erreur 400) : un appel par jour
+    trouves = {}
+    for i in range(-1, 8):
+        for m in get(f"{API}/scoreboard?dates={auj + timedelta(days=i):%Y%m%d}").get("events", []):
+            trouves[m["id"]] = m
+    avenir = sorted((m for m in trouves.values() if m["status"]["type"]["state"] != "post"),
+                    key=lambda m: m["date"])
     jour = avenir[0]["date"][:10] if avenir else None
     matchs = [m for m in avenir if m["date"][:10] == jour]
 
@@ -139,7 +143,7 @@ for ligue in LIGUES:  # une ligue en échec ne bloque pas les autres
     except Exception as e:
         print("Erreur Foot", ligue, repr(e))
         data = publie(f"foot_{ligue}.json") or {"joueurs": [], "combines": []}
-        data["erreur"] = repr(e)
+        data["erreur"] = repr(e) + " " + str(getattr(e, "url", ""))
         histo = publie(f"historique_foot_{ligue}.json")
     for nom, contenu in ((f"foot_{ligue}.json", data), (f"historique_foot_{ligue}.json", histo)):
         if contenu is not None:
