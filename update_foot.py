@@ -118,7 +118,7 @@ def calculer():
     combines = [["Le plus probable", premier], ["Un peu moins sûr", combine(surs, 3, premier)],
                 ["Buteurs", combine(meilleurs(("but",)), 3)]]
 
-    histo = publie("historique_foot.json") or {}
+    histo = publie(f"historique_foot_{ligue}.json") or {}
     if jour:
         commences = {m["id"] for m in matchs if m["status"]["type"]["state"] != "pre"}
         figes = [c for c in histo.get(jour, []) if c["match"] in commences]
@@ -130,13 +130,18 @@ def calculer():
     data = {"maj": auj.isoformat(), "joueurs": joueurs, "combines": [c for c in combines if c[1]]}
     return data, histo
 
-try:
-    data, histo = calculer()
-except Exception as e:  # la Foot ne doit pas bloquer les autres sports : on garde la version en ligne
-    print("Erreur Foot :", repr(e))
-    data, histo = publie("foot.json"), publie("historique_foot.json")
+LIGUES = ["eng.2", "eng.1", "fra.1", "esp.1", "ita.1", "ger.1"]
 os.makedirs("site", exist_ok=True)
-for nom, contenu in (("foot.json", data), ("historique_foot.json", histo)):
-    if contenu is not None:
-        with open(f"site/{nom}", "w", encoding="utf-8") as fichier:
-            json.dump(contenu, fichier, ensure_ascii=False)
+for ligue in LIGUES:  # une ligue en échec ne bloque pas les autres
+    API = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{ligue}"
+    try:
+        data, histo = calculer()
+    except Exception as e:
+        print("Erreur Foot", ligue, repr(e))
+        data = publie(f"foot_{ligue}.json") or {"joueurs": [], "combines": []}
+        data["erreur"] = repr(e)
+        histo = publie(f"historique_foot_{ligue}.json")
+    for nom, contenu in ((f"foot_{ligue}.json", data), (f"historique_foot_{ligue}.json", histo)):
+        if contenu is not None:
+            with open(f"site/{nom}", "w", encoding="utf-8") as fichier:
+                json.dump(contenu, fichier, ensure_ascii=False)

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Championship</title>
+<title>Football</title>
 <style>
 :root{--fond:#e9f2f9;--carte:#fff;--texte:#0d2036;--ligne:#dbe7f1;--bleu:#1257a8;--rouge:#c8102e;--nuit:#0b1f38}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--fond:#08131f;--carte:#112337;--texte:#eaf3fb;--ligne:#223a54;--bleu:#73b7ff;--rouge:#ff6b7d;--nuit:#050d17}}
@@ -42,9 +42,10 @@ dialog::backdrop{background:#000a}
 .bloc{background:var(--carte);border-radius:14px;padding:12px 14px;margin-bottom:10px;border-left:6px solid var(--bleu)}.bloc div{margin-top:8px}
 nav{display:flex;justify-content:center;gap:10px;margin-top:22px}nav a{padding:8px 22px;border-radius:20px;background:var(--carte);color:var(--bleu);font-weight:700;text-decoration:none;box-shadow:0 2px 8px #0b1f3822}
 </style></head><body>
-<header><h1>⚽ Championship</h1><p>Buts, passes, tirs cadrés</p></header>
+<header><h1>⚽ Football</h1><p>Buts, passes, tirs cadrés</p></header>
 <nav><a href="index.html">🏒 NHL</a><a href="nba.html">🏀 NBA</a><a href="foot.html">⚽ Foot</a></nav>
 <main>
+<select id="ligue" aria-label="Championnat"><option value="eng.2">Championship</option><option value="eng.1">Premier League</option><option value="fra.1">Ligue 1</option><option value="esp.1">Liga</option><option value="ita.1">Serie A</option><option value="ger.1">Bundesliga</option></select>
 <p id="etat">Chargement…</p>
 <h2>Combinés du jour</h2><div id="combines"></div>
 <h2>Sélection et résultats</h2><p id="bilan"></p><div id="selection"></div>
@@ -56,15 +57,20 @@ nav{display:flex;justify-content:center;gap:10px;margin-top:22px}nav a{padding:8
 const $=id=>document.getElementById(id), noms={but:"buteur",decisif:"but ou passe",cadre:"tir cadré"};
 const img=(src,c)=>src?`<img class="${c}" src="${src}" alt="" loading="lazy" onerror="this.remove()">`:"";
 const qui=j=>`${img(j.photo,"tete")}${j.nom} ${img(j.logo,"logo")} <small>contre ${j.adv}${j.doute?" ⚠":""}</small>`;
-fetch("foot.json?"+Date.now()).then(r=>r.json()).then(d=>{
+const ligue=new URLSearchParams(location.search).get("ligue")||"eng.2";
+$("ligue").value=ligue;
+$("ligue").onchange=e=>location.search="ligue="+e.target.value;
+fetch("foot_"+ligue+".json?"+Date.now()).then(r=>r.json()).then(d=>{
   $("etat").textContent="Mis à jour le "+new Date(d.maj).toLocaleString("fr-FR");
+  if(d.erreur) $("etat").textContent="Erreur de lecture des données : "+d.erreur;
+  else if(!d.joueurs.length) $("etat").textContent+=". Aucun joueur : pas de match dans les 7 jours ou statistiques absentes.";
   $("combines").innerHTML=d.combines.map(([t,c])=>{const p=c.reduce((a,x)=>a*x.p/100,1);
     return `<div class="bloc"><b>${t} : ${(100*p).toFixed(1)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(x=>`<div>${qui(x)} : ${noms[x.k]} (${x.p} %)</div>`).join("")}</div>`}).join("")||"<p>Aucun combiné disponible pour le moment.</p>";
   const dessiner=()=>{const k=$("stat").value;
     $("table").innerHTML="<tr><th>Joueur</th><th>Matchs</th><th>Probabilité</th></tr>"+[...d.joueurs].sort((a,b)=>b.probas[k]-a.probas[k]).slice(0,60).map(j=>`<tr><td>${qui(j)}${j.officiel?" ✔ titulaire":""}</td><td>${j.mj}</td><td>${j.probas[k]} %</td></tr>`).join("")};
   $("stat").onchange=dessiner; dessiner();
-}).catch(()=>$("etat").textContent="Pas encore de données Championship : attendez la prochaine mise à jour.");
-fetch("historique_foot.json?"+Date.now()).then(r=>r.json()).then(h=>{
+}).catch(()=>$("etat").textContent="Pas encore de données pour ce championnat : attendez la prochaine mise à jour.");
+fetch("historique_foot_"+ligue+".json?"+Date.now()).then(r=>r.json()).then(h=>{
   const txt={oui:"✅ Réussi",non:"❌ Raté",absent:"N’a pas joué"}, jours=Object.keys(h).sort().reverse();
   const f=jours.flatMap(j=>h[j]).filter(c=>c.res==="oui"||c.res==="non"), ok=f.filter(c=>c.res==="oui").length;
   $("bilan").textContent=f.length?`Bilan : ${ok} réussis sur ${f.length} (${Math.round(100*ok/f.length)} %).`:"Pas encore de résultat vérifié.";
