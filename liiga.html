@@ -46,6 +46,9 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:22px}
 <nav><a href="index.html">🏒 NHL</a><a href="nba.html">🏀 NBA</a><a href="foot.html">⚽ Foot</a><a href="liiga.html">🇫🇮 Liiga</a></nav>
 <main>
 <p id="etat">Chargement…</p>
+<h2>Par match</h2>
+<select id="match" aria-label="Choisir un match"><option value="">Tous les matchs</option></select>
+<div id="duel"></div>
 <h2>Combinés du jour</h2><div id="combines"></div>
 <h2>Sélection et résultats</h2><p id="bilan"></p><div id="selection"></div>
 <h2>Joueurs</h2>
@@ -63,7 +66,17 @@ fetch("liiga.json?"+Date.now()).then(r=>r.json()).then(d=>{
   $("combines").innerHTML=d.combines.map(([t,c])=>{const p=c.reduce((a,x)=>a*x.p/100,1);
     return `<div class="bloc"><b>${t} : ${(100*p).toFixed(1)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(x=>`<div>${qui(x)} : ${noms[x.k]} (${x.p} %)</div>`).join("")}</div>`}).join("")||"<p>Aucun combiné disponible pour le moment.</p>";
   const dessiner=()=>{const k=$("stat").value;
-    $("table").innerHTML="<tr><th>Joueur</th><th>Matchs</th><th>Probabilité</th></tr>"+[...d.joueurs].sort((a,b)=>b.probas[k]-a.probas[k]).slice(0,60).map(j=>`<tr><td>${qui(j)}${j.officiel?" ✔ titulaire":""}</td><td>${j.mj}</td><td>${j.probas[k]} %</td></tr>`).join("")};
+    $("table").innerHTML="<tr><th>Joueur</th><th>Matchs</th><th>Probabilité</th></tr>"+d.joueurs.filter(j=>!$("match").value||String(j.match)===$("match").value).sort((a,b)=>b.probas[k]-a.probas[k]).slice(0,60).map(j=>`<tr><td>${qui(j)}${j.officiel?" ✔ titulaire":""}</td><td>${j.mj}</td><td>${j.probas[k]} %</td></tr>`).join("")};
+  const affiches={};
+  d.joueurs.forEach(j=>{(affiches[j.match]=affiches[j.match]||{debut:j.debut,noms:new Set()}).noms.add(j.adv)});
+  Object.entries(affiches).forEach(([id,m])=>$("match").add(new Option([...m.noms].join(" / ")+", "+new Date(m.debut).toLocaleString("fr-FR",{weekday:"short",hour:"2-digit",minute:"2-digit"}),id)));
+  const duel=()=>{
+    const id=$("match").value;
+    const c=d.joueurs.filter(j=>String(j.match)===id&&Date.parse(j.debut)>Date.now()).sort((a,b)=>b.probas.point-a.probas.point).slice(0,3);
+    const p=c.reduce((t,j)=>t*j.probas.point/100,1);
+    $("duel").innerHTML=c.length<3?"":`<div class="bloc"><b>Combiné du match : ${(100*p).toFixed(1)} %</b> (cote minimale ${(1/p).toFixed(2)})${c.map(j=>`<div>${qui(j)} : point (${j.probas.point} %)</div>`).join("")}</div>`;
+  };
+  $("match").onchange=()=>{duel();dessiner()};
   $("stat").onchange=dessiner; dessiner();
 }).catch(()=>$("etat").textContent="Pas encore de données pour ce championnat : attendez la prochaine mise à jour.");
 fetch("historique_liiga.json?"+Date.now()).then(r=>r.json()).then(h=>{
