@@ -17,7 +17,7 @@ jobs:
       name: github-pages
     steps:
       - uses: actions/checkout@v4
-      - run: python update.py && python update_nba.py && python update_foot.py && cp index.html nba.html foot.html site/
+      - run: python update.py && python update_nba.py && python update_foot.py && python update_liiga.py && cp index.html nba.html foot.html liiga.html site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
